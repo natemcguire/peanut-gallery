@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>peanut-gallery deck demo</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; font: 16px/1.55 Georgia, serif; color: #222; background: #fbfaf7; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 120px; }
+  h1 { font-size: 34px; margin: 0 0 8px; }
+  .lede { color: #555; margin: 0 0 32px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 18px; }
+  .card h3 { margin: 0 0 6px; }
+  .price { font-size: 26px; font-weight: bold; }
+  .deck { margin-top: 40px; background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 18px; }
+  .slide { display: none; min-height: 140px; }
+  .slide.on { display: block; }
+  code { background: #eee; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Deck demo</h1>
+  <p class="lede">Each slide has its own threads. Press C and click a slide.</p>
+  <section class="deck" aria-label="Mini deck">
+    <p><button id="prev">Previous slide</button> <button id="next">Next slide</button> <span id="slide-label"></span></p>
+    <div class="slide on" data-slide="cover"><h3>Cover</h3><p>Slides call <code>peanut.setContext({ slide })</code>, so each slide has its own threads.</p></div>
+    <div class="slide" data-slide="problem"><h3>Problem</h3><p>Feedback arrives as screenshots in chat.</p></div>
+    <div class="slide" data-slide="ask"><h3>The ask</h3><p>Two weeks of review from five people.</p></div>
+  </section>
+  <p><a href="/">Back to the main demo</a></p>
+</main>
+<script>
+  // A tiny "deck": tell peanut-gallery which slide is showing.
+  (function () {
+    var slides = [].slice.call(document.querySelectorAll('.slide')), i = 0;
+    function show(n) {
+      i = (n + slides.length) % slides.length;
+      slides.forEach(function (s, k) { s.classList.toggle('on', k === i); });
+      document.getElementById('slide-label').textContent = 'Slide ' + (i + 1) + ' of ' + slides.length;
+      window.peanut && window.peanut.setContext && window.peanut.setContext({ slide: slides[i].dataset.slide });
+    }
+    document.getElementById('prev').onclick = function () { show(i - 1); };
+    document.getElementById('next').onclick = function () { show(i + 1); };
+    window.peanut = window.peanut || {}; window.peanut.context = { slide: 'cover' };
+    show(0);
+  })();
+</script>
+</body>
+</html>

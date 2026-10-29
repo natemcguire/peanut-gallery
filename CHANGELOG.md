@@ -1,0 +1,6 @@
+# Changelog
+
+- **2026-10-29**: Project created. README, SPEC v0.1, article stub, principles, ADRs 0001-0002. Generalises two private deck comment layers.
+- **2026-10-29**: Built M1 to M4 as v0.1. M1: Fetch-API `handler(request, env)`, one SQL store over node:sqlite (better-sqlite3 fallback), console mailer, email + code auth with every SPEC §6 rule, Shadow DOM overlay (pins, threads, panel, C shortcut), CLI `init`, `dev`, `invite`, `revoke`, `members`, `watch`. M2: D1 adapter, Resend mailer, `--codes-in-dashboard`, `watch --remote`, `deploy` for Cloudflare (wrangler@4.92.0, `--dry-run`), `share` via cloudflared. M3: text-quote highlights, resolution order id > quote > selector > "anchor lost", `setContext`. M4: JSON/Markdown export (CLI and `/api/export.*`), read-only MCP at `/mcp`, `watch --json` and `--exec`. 37 node:test tests including headless Chrome over CDP. No cloud deploy run yet; the Worker was checked with `wrangler deploy --dry-run` and `wrangler dev` on a local D1. Choices beyond the spec are in ADR 0003.
+
+NEXT: first live Cloudflare deploy (needs a Resend domain for mail.from), then M5 (move our first private deck review layer onto peanut-gallery). Open SPEC §13 questions still stand.

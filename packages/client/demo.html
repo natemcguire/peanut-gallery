@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>peanut-gallery demo</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; font: 16px/1.55 Georgia, serif; color: #222; background: #fbfaf7; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 120px; }
+  h1 { font-size: 34px; margin: 0 0 8px; }
+  .lede { color: #555; margin: 0 0 32px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 18px; }
+  .card h3 { margin: 0 0 6px; }
+  .price { font-size: 26px; font-weight: bold; }
+  .deck { margin-top: 40px; background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 18px; }
+  .slide { display: none; min-height: 140px; }
+  .slide.on { display: block; }
+  code { background: #eee; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">peanut-gallery demo page</h1>
+  <p class="lede" id="lede">Press <b>C</b>, then click anything to leave a comment. Select some text and press C to comment on the text itself.
+    Codes for sign-in print in the terminal running <code>peanut-gallery dev</code>.</p>
+
+  <section class="cards">
+    <div class="card" data-peanut-id="plan-starter"><h3>Starter</h3><p class="price">$0</p><p>For one person trying things out.</p></div>
+    <div class="card" data-peanut-id="plan-pro"><h3>Pro</h3><p class="price">$49 / seat</p><p>Pro $49 / seat billed annually. Everything in Starter, plus exports.</p></div>
+    <div class="card"><h3>Team</h3><p class="price">Talk to us</p><p>For teams that review a lot of pages every week.</p></div>
+  </section>
+
+  <section>
+    <h2>Fine print</h2>
+    <p id="fineprint">Prices are in US dollars. The annual plan renews every twelve months unless cancelled thirty days before renewal.</p>
+    <p>Every paragraph without an id is anchored by a text quote and a CSS selector, so it survives small edits to the page.</p>
+  </section>
+
+  <p><a href="/demo/deck">Slide deck demo</a> (uses <code>peanut.setContext</code>)</p>
+</main>
+</body>
+</html>

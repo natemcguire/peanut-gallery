@@ -1,0 +1,5 @@
+node_modules/
+.peanut/
+*.db
+*.db-wal
+*.db-shm
