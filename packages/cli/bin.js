@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// peanut-gallery CLI: init | dev | invite | revoke | members | watch | export | deploy | share
-import { writeFileSync } from 'node:fs';
+// peanut-gallery CLI: init | dev | invite | revoke | members | watch | export | deploy | share | static
+import { writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { join, resolve, relative } from 'node:path';
 import { project, init, startDev, ROLE_VERB } from './project.js';
 import { watch, localSource, remoteSource } from './watch.js';
 import { deploy } from './deploy.js';
 import { share } from './share.js';
+import { CLIENT_DIR } from '../server/node.js';
 import { normEmail, validMember } from '../server/handler.js';
 import { roleRank } from '../store/sql.js';
+import { githubStore, validRepo, DEFAULT_LABEL } from '../store/github.js';
 import { threadsMarkdown } from '../server/format.js';
 
-const BOOLEAN = new Set(['remote', 'json', 'all', 'once', 'dry-run', 'codes-in-dashboard', 'help', 'open-only']);
+const BOOLEAN = new Set(['remote', 'json', 'all', 'once', 'dry-run', 'codes-in-dashboard', 'help', 'open-only', 'public']);
 function parse(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -31,7 +34,8 @@ const HELP = `peanut-gallery: comments on any web page
   peanut-gallery revoke <email|@domain> [--remote]
   peanut-gallery members [--remote]
   peanut-gallery watch [--remote] [--interval 30] [--json] [--exec "<cmd>"] [--since <seq> | --all] [--once]
-  peanut-gallery export [--format md|json] [--out file] [--url /path] [--open-only] [--remote]
+  peanut-gallery export [--format md|json] [--out file] [--url /path] [--open-only] [--remote | --github owner/repo]
+  peanut-gallery static --github <owner/repo> [--out ./peanut] [--label peanut-gallery] [--public] [--allow a,b]
   peanut-gallery deploy [--target cloudflare] [--codes-in-dashboard] [--dry-run]
   peanut-gallery share [--port 4747] [--static ./site] [--dry-run]
 
@@ -126,11 +130,47 @@ async function main() {
     return;
   }
 
+  if (cmd === 'static') {
+    const repo = typeof args.github === 'string' ? args.github.trim() : '';
+    if (!validRepo(repo)) die('usage: peanut-gallery static --github <owner/repo> [--out ./peanut] [--label peanut-gallery] [--public] [--allow a,b]');
+    const baseDir = resolve(args.dir || process.cwd());
+    const outDir = resolve(baseDir, typeof args.out === 'string' ? args.out : 'peanut');
+    mkdirSync(outDir, { recursive: true });
+    const files = ['peanut.js', 'peanut-overlay.js', 'peanut-github.js'];
+    for (const f of files) copyFileSync(join(CLIENT_DIR, f), join(outDir, f));
+    const rel = relative(baseDir, join(outDir, 'peanut.js')).replace(/\\/g, '/');
+    const src = rel.startsWith('.') || rel.startsWith('/') ? rel : './' + rel;
+    const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const attrs = [`src="${esc(src)}"`, `data-github="${esc(repo)}"`];
+    if (args.label !== undefined && String(args.label) !== DEFAULT_LABEL) attrs.push(`data-github-label="${esc(args.label)}"`);
+    if (args.public) attrs.push('data-github-public="true"');
+    if (typeof args.allow === 'string' && args.allow.trim()) attrs.push(`data-github-allow="${esc(args.allow.trim())}"`);
+    if (typeof args.mode === 'string' && args.mode.trim()) attrs.push(`data-mode="${esc(args.mode.trim())}"`);
+    if (typeof args['client-id'] === 'string' && args['client-id'].trim()) attrs.push(`data-github-client-id="${esc(args['client-id'].trim())}"`);
+    if (typeof args['auth-url'] === 'string' && args['auth-url'].trim()) attrs.push(`data-github-auth-url="${esc(args['auth-url'].trim())}"`);
+    console.log(`  copied ${files.join(', ')} to ${relative(baseDir, outDir) || '.'}/`);
+    console.log('  add this to your HTML:');
+    console.log(`    <script ${attrs.join(' ')} async></script>`);
+    console.log(`  comments are stored as GitHub Issues in ${repo}.`);
+    return;
+  }
+
   if (cmd === 'export') {
     const format = args.format || (args.out && String(args.out).endsWith('.json') ? 'json' : 'md');
     if (!['md', 'json'].includes(format)) die('--format must be md or json');
     let text;
-    if (args.remote) {
+    if (args.github) {
+      const repo = typeof args.github === 'string' ? args.github.trim() : '';
+      if (!validRepo(repo)) die('--github must be owner/repo');
+      const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || null;
+      const label = args.label !== undefined ? String(args.label) : DEFAULT_LABEL;
+      const apiBase = typeof args.api === 'string' ? args.api : process.env.GITHUB_API_URL;
+      const store = githubStore({ repo, token, label, apiBase });
+      const threads = await store.listThreads({ url: args.url || undefined, includeResolved: !args['open-only'] });
+      text = format === 'json'
+        ? JSON.stringify({ project: repo, exported_at: new Date().toISOString(), threads }, null, 2) + '\n'
+        : threadsMarkdown(repo, threads);
+    } else if (args.remote) {
       const q = new URLSearchParams();
       if (args.url) q.set('url', args.url);
       if (args['open-only']) q.set('resolved', '0');

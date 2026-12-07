@@ -170,6 +170,10 @@ CORS: only origins listed in `origins`. All writes need `Content-Type: applicati
 
 - Loads a 1 KB stub. Fetches the full overlay only after `/api/me` says signed in, or after the user presses
   `C` or opens `?peanut`. Public visitors cost one small request at most; set `data-lazy="key"` for zero.
+- Comment mode is on as soon as a commenter is signed in (v0.2, 2026-11-06): a click on anything that is not a
+  link, button or field becomes a comment on that element, caught in the capture phase so the page never sees
+  it; everything interactive keeps working. No click catcher, so text can still be selected. `data-mode="off"`
+  on the script tag restores press-C-first.
 - Toolbar: Comment (C), Threads panel, resolved toggle, sign-out.
 - Polls `/api/threads` every 30s while the tab is visible. No websockets in v1.
 - Overlay lives in a Shadow DOM so host CSS cannot break it and it cannot break the host.

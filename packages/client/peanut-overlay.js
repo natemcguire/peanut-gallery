@@ -1,11 +1,13 @@
 /* peanut-gallery overlay. Loaded by peanut.js. Vanilla JS, no dependencies, no build step.
    Everything visible lives in one Shadow DOM so host CSS cannot break it and it cannot break the host.
-   C: comment mode (or comment on the selected text). Esc: close. Threads poll every 30s while visible. */
+   Comment mode is on as soon as a commenter is signed in (data-mode="off" on the script tag turns that off):
+   click anything on the page to comment on it, the way Figma does; links, buttons and fields keep working.
+   C toggles the mode (or comments on the selected text). Esc: close. Threads poll every 30s while visible. */
 (function () {
   'use strict';
   var P = window.peanut;
   if (!P || P.overlay) return;
-  var base = P.base, KEY = P.tokenKey;
+  var base = P.base, KEY = P.tokenKey, T = P.transport || null;
 
   /* ---------- state ---------- */
   var me = P.user || null, threads = [], ctx = P.context || null;
@@ -35,10 +37,20 @@
   function hue(s) { var x = 0; for (var i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) % 360; return x; }
   function avatar(email) { var a = h('span', { class: 'av', text: initial(email) }); a.style.background = 'hsl(' + hue(email || '') + ' 55% 42%)'; return a; }
   var canPost = function () { return me && (me.role === 'commenter' || me.role === 'owner'); };
+  var autoMode = function () { return canPost() && P.mode !== 'off'; };
+  // Things a click should still operate in comment mode. Everything else is something to comment on.
+  var INTERACTIVE = 'a[href],button,input,select,textarea,label,summary,option,video[controls],audio[controls],[contenteditable=""],[contenteditable="true"],[role="button"],[role="link"],[role="tab"],[role="checkbox"],[role="radio"],[role="switch"],[role="menuitem"],[role="option"],[role="slider"],[role="textbox"]';
+  function interactive(el) { return !!(el && el.nodeType === 1 && el.closest && el.closest(INTERACTIVE)); }
   var pageUrl = function () { return location.pathname; };
   var round = function (n) { return Math.round(Math.min(1, Math.max(0, n)) * 10000) / 10000; };
 
   function api(method, path, data) {
+    if (T && T.api) {
+      return Promise.resolve().then(function () { return T.api(method, path, data); }).catch(function (e) {
+        if (e && e.status === 401 && path.indexOf('api/auth/') !== 0) signedOut();
+        throw e;
+      });
+    }
     var headers = {}, t = token.get();
     if (t) headers.Authorization = 'Bearer ' + t;
     if (method !== 'GET') headers['Content-Type'] = 'application/json';
@@ -66,8 +78,6 @@
     '.pin{position:absolute;transform:translate(-2px,calc(-100% + 2px));width:30px;height:30px;padding:0;border:2px solid #fff;border-radius:50% 50% 50% 4px;background:#1d1d1f;color:#fff;font:600 12px/26px ui-sans-serif,system-ui,sans-serif;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.35);transition:transform .1s}',
     '.pin:hover,.pin.on{transform:translate(-2px,calc(-100% + 2px)) scale(1.12);transform-origin:0 100%}.pin.on{background:#e8590c}',
     '.pin.res{background:#8e8e93}.pin.draft{background:#e8590c;animation:drop .16s ease-out}@keyframes drop{from{opacity:0;transform:translate(-2px,-120%)}}',
-    '.catcher{position:fixed;inset:0;display:none;cursor:crosshair;background:transparent}',
-    '.mode .catcher{display:block}',
     '.hover{position:fixed;display:none;pointer-events:none;outline:2px dashed #e8590c;outline-offset:2px;border-radius:3px}',
     '.bar{position:fixed;right:16px;bottom:16px;display:flex;gap:4px;align-items:center;background:#1d1d1f;color:#fff;border-radius:999px;padding:4px;box-shadow:0 6px 24px rgba(0,0,0,.3);font-size:13px;max-width:calc(100vw - 32px)}',
     '.bar button{background:none;border:0;color:#fff;padding:7px 12px;border-radius:999px;white-space:nowrap;font-size:13px}.bar button:hover{background:#ffffff1f}.bar button.on{background:#e8590c}',
@@ -88,7 +98,7 @@
     '.empty{padding:28px 16px;color:#666;line-height:1.5;margin:0}',
     '.pop{position:fixed;width:min(340px,calc(100vw - 16px));max-height:70vh;display:flex;flex-direction:column;background:#fff;color:#1d1d1f;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25),0 0 0 1px #0000001a;font-size:14px;overflow:hidden}',
     '.pop-h{display:flex;align-items:center;gap:4px;padding:8px 8px 8px 14px;border-bottom:1px solid #0000001a;font-size:12px;color:#666}.pop-h span{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-    '.pop-h .act{background:none;border:0;color:#444;padding:4px 8px;border-radius:6px;font-size:12.5px}.pop-h .act:hover{background:#0000000d}.pop-h .act.done{color:#1a7f37}',
+    '.pop-h .act{background:none;border:0;color:#444;padding:4px 8px;border-radius:6px;font-size:12.5px;text-decoration:none}.pop-h .act:hover{background:#0000000d}.pop-h .act.done{color:#1a7f37}',
     '.msgs{overflow:auto}.msg{display:grid;grid-template-columns:26px 1fr;gap:2px 10px;padding:10px 14px}',
     '.msg p{grid-column:2;margin:0;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}.msg .meta button{background:none;border:0;padding:0;color:#888;font-size:12px}.msg .meta button:hover{color:#b42318}.msg .meta .sp{margin-left:auto}',
     '.av{width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-size:11px;font-weight:600}',
@@ -106,14 +116,13 @@
   ].join('\n') + '</style>';
   var wrap = h('div', { class: 'wrap' });
   var layer = h('div', { class: 'layer' });
-  var catcher = h('div', { class: 'catcher', title: 'Click to comment. Esc to stop.' });
   var hover = h('div', { class: 'hover' });
   var bar = h('div', { class: 'bar', role: 'toolbar', 'aria-label': 'peanut-gallery' });
   var panel = h('aside', { class: 'panel', 'aria-label': 'Comment threads' });
   var popEl = h('div', { class: 'pop', role: 'dialog' }); popEl.style.display = 'none';
   var selbtn = h('button', { class: 'selbtn', text: 'Comment' });
   var toastEl = h('div', { class: 'toast', role: 'status' });
-  wrap.append(catcher, hover, layer, panel, bar, popEl, selbtn, toastEl);
+  wrap.append(hover, layer, panel, bar, popEl, selbtn, toastEl);
   root.append(wrap);
   document.documentElement.appendChild(host);
 
@@ -300,7 +309,12 @@
     bar.textContent = '';
     var open = threads.filter(function (t) { return !t.resolved; }).length;
     if (!me) { bar.append(h('button', { class: 'signin', onclick: openSignin }, 'Sign in to comment')); return; }
-    if (canPost()) bar.append(h('button', { class: 'cmt' + (mode ? ' on' : ''), title: 'Comment mode (C)', onclick: function () { setMode(!mode); } }, 'Comment', h('kbd', { text: 'C' })));
+    if (me.anonymous) {
+      bar.append(h('button', { class: 'threads' + (panelOpen ? ' on' : ''), onclick: function () { panelOpen = !panelOpen; render(); } }, 'Threads', h('span', { class: 'n', text: open ? String(open) : '' })));
+      bar.append(h('button', { class: 'signin', onclick: openSignin }, 'Sign in to comment'));
+      return;
+    }
+    if (canPost()) bar.append(h('button', { class: 'cmt' + (mode ? ' on' : ''), title: mode ? 'Click anything to comment on it. C turns this off.' : 'Comment mode (C)', onclick: function () { setMode(!mode); } }, 'Comment', h('kbd', { text: 'C' })));
     bar.append(h('button', { class: 'threads' + (panelOpen ? ' on' : ''), onclick: function () { panelOpen = !panelOpen; render(); } }, 'Threads', h('span', { class: 'n', text: open ? String(open) : '' })));
     bar.append(h('span', { class: 'who', title: me.email + ' (' + me.role + ')', text: me.email }));
     bar.append(h('button', { class: 'signout', onclick: signOut }, 'Sign out'));
@@ -346,7 +360,7 @@
     panel.textContent = '';
     var cb = h('input', { type: 'checkbox', class: 'showres', checked: showResolved, onchange: function (e) { showResolved = e.target.checked; render(); } });
     panel.append(h('div', { class: 'ph' }, h('b', { text: 'Comments' }), h('label', null, cb, 'Resolved'), h('button', { class: 'x', 'aria-label': 'Close', text: '✕', onclick: function () { panelOpen = false; render(); } })));
-    panel.append(h('p', { class: 'tip', text: canPost() ? 'Press C, then click anything to comment. Select text and press C to comment on it.' : 'You can read comments on this page. Ask an owner for commenter access to post.' }));
+    panel.append(h('p', { class: 'tip', text: canPost() ? (mode ? 'Click anything on the page to comment on it. Select text to comment on the words. Links and buttons still work; C turns commenting off.' : 'Press C, then click anything to comment. Select text and press C to comment on it.') : (me && me.anonymous ? 'Sign in to post comments or replies.' : 'You can read comments on this page. Ask an owner for commenter access to post.') }));
     var list = h('div', { class: 'list' });
     panel.append(list);
     var items = threads.map(function (t, i) { return [t, i]; }).filter(function (x) { return showResolved || !x[0].resolved; });
@@ -417,12 +431,17 @@
     return { form: f, input: ta };
   }
 
+  function finishSignin(tok, user) {
+    if (tok != null) token.set(tok);
+    me = user; closePop();
+    return load().then(function () { if ((wantMode && canPost()) || autoMode()) setMode(true); wantMode = false; });
+  }
+
   function openSignin(step, email) {
+    if (T && T.openSignin) return T.openSignin({ h: h, header: header, form: form, showPop: showPop, closePop: closePop, finishSignin: finishSignin });
     if (step === 'code') {
       var c = form('6-digit code', 'Sign in', function (v) {
-        return api('POST', 'api/auth/verify', { email: email, code: v }).then(function (d) {
-          token.set(d.token); me = d.user; closePop(); load().then(function () { if (wantMode && canPost()) setMode(true); wantMode = false; });
-        });
+        return api('POST', 'api/auth/verify', { email: email, code: v }).then(function (d) { return finishSignin(d.token, d.user); });
       }, { input: { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', name: 'code' }, errors: function (e) { return e.status === 400 ? 'That code is wrong or expired.' : null; } });
       showPop({ kind: 'signin' }, [header('Sign in'), h('div', { class: 'pad' }, h('p', { class: 'note', text: 'If ' + email + ' is on the invite list, a 6-digit code is on its way. It expires in 10 minutes.' })), c.form,
         h('div', { class: 'pad end' }, h('p', { class: 'note' }, h('a', { href: '#', onclick: function (e) { e.preventDefault(); openSignin(); } }, 'Use a different email')))]);
@@ -449,6 +468,7 @@
     if (!t) return closePop();
     var num = threads.indexOf(t) + 1, res = resolutions[id] || {};
     var acts = [];
+    if (t.issue_url) acts.push(h('a', { class: 'act gh', href: t.issue_url, target: '_blank', rel: 'noopener noreferrer', title: 'Open GitHub issue' }, 'GitHub ↗'));
     if (canPost()) acts.push(h('button', { class: 'act resolve' + (t.resolved ? ' done' : ''), title: t.resolved ? 'Reopen' : 'Mark resolved', text: t.resolved ? '✓ Resolved' : 'Resolve',
       onclick: function () { api('PATCH', 'api/threads/' + id, { resolved: !t.resolved }).then(function (d) { upsert(d.thread); if (d.thread.resolved && !showResolved) closePop(); else openThread(id); }, function () { toast('Could not update the thread.'); }); } }));
     var msgs = h('div', { class: 'msgs' });
@@ -488,32 +508,49 @@
     openThread(id);
   }
 
-  /* ---------- comment mode ---------- */
+  /* ---------- comment mode ----------
+     No click catcher: the page keeps its own clicks. A click on anything that is not a link, button or
+     field becomes a comment on that element (capture phase, so the page never sees it); the rest go
+     through untouched. The only thing set on the host document is the crosshair cursor while the mode is on. */
+  var hostCursor = null;
   function setMode(on) {
     mode = !!on && canPost();
     wrap.classList.toggle('mode', mode);
     hover.style.display = 'none';
+    var de = document.documentElement;
+    if (mode && hostCursor === null) { hostCursor = de.style.cursor; de.style.cursor = 'crosshair'; }
+    else if (!mode && hostCursor !== null) { de.style.cursor = hostCursor; hostCursor = null; }
     renderBar();
+    if (panelOpen) renderPanel();
   }
   function elementAt(x, y) {
     var all = document.elementsFromPoint(x, y);
     for (var i = 0; i < all.length; i++) if (all[i] !== host && all[i] !== document.documentElement) return all[i];
     return document.body;
   }
-  catcher.addEventListener('mousemove', function (e) {
-    var el = elementAt(e.clientX, e.clientY), r = anchorElement(el).el.getBoundingClientRect();
+  function ours(e) { var path = e.composedPath ? e.composedPath() : []; return path.indexOf(host) >= 0; }
+  document.addEventListener('mousemove', function (e) {
+    if (!mode) return;
+    if (ours(e)) { hover.style.display = 'none'; return; }
+    var el = elementAt(e.clientX, e.clientY);
+    if (interactive(el)) { hover.style.display = 'none'; return; }
+    var r = anchorElement(el).el.getBoundingClientRect();
     hover.style.cssText = 'display:block;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px';
-  });
-  catcher.addEventListener('mouseleave', function () { hover.style.display = 'none'; });
-  catcher.addEventListener('click', function (e) {
+  }, { passive: true });
+  document.addEventListener('mouseleave', function () { hover.style.display = 'none'; });
+  document.addEventListener('click', function (e) {
+    if (!mode || ours(e) || e.button) return;
+    var el = e.target && e.target.nodeType === 1 ? e.target : elementAt(e.clientX, e.clientY);
+    if (interactive(el)) return;              // the page handles its own links, buttons and fields
+    if (currentRange()) return;               // the click ended a drag-select; the Comment button covers that
+    e.preventDefault(); e.stopPropagation();
     if (pop) {
       var ta = popEl.querySelector('textarea');
       if (ta && ta.value.trim()) { ta.focus(); return; }
       closePop(); return;
     }
-    var el = elementAt(e.clientX, e.clientY);
     openNew(anchorForPoint(el, e.clientX, e.clientY), e.clientX + scrollX, e.clientY + scrollY);
-  });
+  }, true);
 
   /* ---------- text selection ---------- */
   function currentRange() {
@@ -532,7 +569,7 @@
     openNew(anchor, last.right + scrollX, last.top + scrollY, range);
   }
   function checkSelection() {
-    if (!canPost() || mode) { selbtn.style.display = 'none'; return; }
+    if (!canPost()) { selbtn.style.display = 'none'; return; }
     var r = currentRange();
     pendingRange = r;
     if (!r) { selbtn.style.display = 'none'; return; }
@@ -555,7 +592,7 @@
     if (e.key === 'Escape') { if (pop) closePop(); else if (mode) setMode(false); else if (panelOpen) { panelOpen = false; render(); } return; }
     if (e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== 'c') return;
     e.preventDefault();
-    if (!me) { wantMode = true; return openSignin(); }
+    if (!me || me.anonymous) { wantMode = true; return openSignin(); }
     var r = currentRange();
     if (r && canPost()) return startTextComment(r);
     setMode(!mode);
@@ -575,13 +612,22 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') load(); });
 
   function signOut() {
-    api('POST', 'api/auth/signout').catch(function () {}).then(function () { closePop(); signedOut(); });
+    var done = function () {
+      closePop();
+      if (T && T.afterSignOut) {
+        token.set(null); setMode(false);
+        return Promise.resolve(T.afterSignOut()).then(function (u) { me = u || null; if (me) return load(); threads = []; render(); });
+      }
+      signedOut();
+    };
+    if (T && T.signOut) { Promise.resolve(T.signOut()).catch(function () {}).then(done); return; }
+    api('POST', 'api/auth/signout').catch(function () {}).then(done);
   }
 
   /* ---------- public API ---------- */
   P.overlay = {
     setContext: function (c) { ctx = c || null; if (pop && pop.kind !== 'signin') closePop(); threads = []; render(); load(); },
-    open: function () { if (!me) { wantMode = true; openSignin(); } else if (canPost()) setMode(true); else { panelOpen = true; render(); } },
+    open: function () { if (!me || me.anonymous) { wantMode = true; openSignin(); } else if (canPost()) setMode(true); else { panelOpen = true; render(); } },
     reload: load,
     resolveAnchor: function (a) { var idx = null; return resolveAnchor(a, function () { return idx || (idx = buildIndex()); }); },
     get threads() { return threads; },
@@ -590,5 +636,9 @@
   };
 
   var start = me ? Promise.resolve() : api('GET', 'api/me').then(function (d) { me = d.user; project = d.project; }).catch(function () {});
-  start.then(load).then(function () { render(); if (P.openOnLoad) { P.openOnLoad = false; P.overlay.open(); } });
+  start.then(load).then(function () {
+    render();
+    if (P.openOnLoad) { P.openOnLoad = false; P.overlay.open(); }
+    else if (autoMode()) setMode(true);
+  });
 })();

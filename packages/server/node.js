@@ -9,7 +9,7 @@ import { handler } from './handler.js';
 
 export const CLIENT_DIR = fileURLToPath(new URL('../client/', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.woff2': 'font/woff2' };
-const CLIENT_FILES = new Set(['/peanut.js', '/peanut-overlay.js']);
+const CLIENT_FILES = new Set(['/peanut.js', '/peanut-overlay.js', '/peanut-github.js']);
 const SCRIPT = '<script src="/peanut.js" async></script>';
 
 async function fileResponse(path, inject) {

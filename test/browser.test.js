@@ -178,13 +178,46 @@ test('M3: text highlights, quote re-anchoring, anchor lost', { skip }, async () 
   await a.waitFor(`${R}.querySelector('.pop-h span').textContent.includes('anchor lost')`, { label: 'lost thread popover' });
 });
 
+test('comment mode is on by default: clicks comment, links and buttons still work, data-mode="off" waits for C', { skip }, async () => {
+  // The owner signs in (alex and sam are near the three-codes-per-15-minutes limit by now)
+  const a = await browser.newPage();
+  await signIn(a, 'owner@example.com');
+  await a.key('Escape'); // leave the mode sign-in put us in
+  await a.waitFor(`!${R}.querySelector('.wrap.mode')`, { label: 'mode off after Escape' });
+  // A fresh load of the page: the overlay comes up in comment mode on its own
+  await a.goto(dev.url + '/');
+  await a.waitFor(`${O} && ${R}.querySelector('.wrap.mode')`, { label: 'comment mode on after load' });
+  assert.equal(await a.eval('document.documentElement.style.cursor'), 'crosshair');
+  // Clicking a link in comment mode follows the link
+  await a.clickEl(`document.querySelector('a[href="/demo/deck"]')`);
+  await a.waitFor(`location.pathname === '/demo/deck'`, { label: 'link followed' });
+  await a.waitFor(`${O} && ${R}.querySelector('.wrap.mode')`, { label: 'mode on the deck page' });
+  // Clicking a button in comment mode presses the button, and opens no comment box
+  await a.clickEl(`document.getElementById('next')`);
+  await a.waitFor(`document.getElementById('slide-label').textContent === 'Slide 2 of 3'`, { label: 'button worked' });
+  assert.equal(await a.eval(`${R}.querySelector('.pop textarea')`), null, 'no comment box from a button click');
+  // Clicking plain content opens a comment on that element
+  await a.clickEl(`document.querySelector('.slide.on h3')`);
+  await a.waitFor(`${R}.querySelector('.pop textarea')`, { label: 'comment box from content click' });
+  assert.equal(await a.eval(`${R}.querySelector('.hover').style.display`), 'block', 'hovered element outlined');
+  await a.key('Escape');
+  // data-mode="off": the old behaviour, comment mode waits for C
+  await a.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.peanut = { mode: "off" };' });
+  await a.goto(dev.url + '/');
+  await a.waitFor(`${O} && ${O}.user`, { label: 'overlay loaded with mode off' });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await a.eval(`${R}.querySelector('.wrap.mode')`), null, 'no comment mode without C');
+  await a.key('c');
+  await a.waitFor(`${R}.querySelector('.wrap.mode')`, { label: 'C turns it on' });
+  assert.deepEqual(a.console.filter((l) => l.startsWith('EXCEPTION')), []);
+});
+
 test('M3: setContext keys threads per slide', { skip }, async () => {
   const a = await browser.newPage();
   await signIn(a, 'alex@example.com');
   await a.goto(dev.url + '/demo/deck');
   await a.waitFor(`${O} && ${O}.user`, { label: 'overlay on deck page' });
-  await a.key('c');
-  await a.waitFor(`${R}.querySelector('.wrap.mode')`);
+  await a.waitFor(`${R}.querySelector('.wrap.mode')`, { label: 'comment mode on by default' });
   const pt = await a.eval(`(() => { const r = document.querySelector('.slide.on').getBoundingClientRect(); return { x: r.left + 40, y: r.top + 40 }; })()`);
   await a.click(pt.x, pt.y);
   await a.waitFor(`${R}.querySelector('.pop textarea')`);

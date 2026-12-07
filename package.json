@@ -11,6 +11,7 @@
     "./node": "./packages/server/node.js",
     "./store/sqlite": "./packages/store/sqlite.js",
     "./store/d1": "./packages/store/d1.js",
+    "./store/github": "./packages/store/github.js",
     "./mail/console": "./packages/mail/console.js",
     "./mail/resend": "./packages/mail/resend.js"
   },
